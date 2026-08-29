@@ -116,7 +116,28 @@ class GSAClient:
             "https://gsa.apple.com/grandslam/GsService2/validate",
             headers=h, verify=False, timeout=10,
         )
-        return resp.ok
+        # Apple answers 200 with an error plist for a rejected/expired code, so resp.ok alone
+        # lets a failed validation through and surfaces later as a bogus -22406 on the re-auth.
+        return self._validate_ok(resp, "trusted-device")
+
+    @staticmethod
+    def _validate_ok(resp, kind: str) -> bool:
+        body: dict = {}
+        try:
+            parsed = plist.loads(resp.content)
+            if isinstance(parsed, dict):
+                body = parsed.get("Response", parsed)
+        except Exception:
+            logger.debug("%s 2FA validate: unparseable body (http=%s, %d bytes): %r",
+                         kind, resp.status_code, len(resp.content), resp.content[:200])
+        st = body.get("Status", body) if isinstance(body, dict) else {}
+        ec, em = st.get("ec"), st.get("em")
+        logger.debug("%s 2FA validate: http=%s ec=%s em=%r", kind, resp.status_code, ec, em)
+        if ec not in (None, 0):
+            raise GSAError(f"{kind} 2FA code rejected by Apple: ec={ec} em={em!r}")
+        if not resp.ok:
+            raise GSAError(f"{kind} 2FA validate failed: http={resp.status_code}")
+        return True
 
     def trigger_sms_factor(self, dsid: str, idms_token: str, phone_id: int = 1) -> None:
         requests.put(
