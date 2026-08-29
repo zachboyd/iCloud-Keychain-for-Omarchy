@@ -6,6 +6,10 @@ private, encrypted store on your machine. A browser extension fills them in for 
 Passwords app on a Mac or iPhone. Your Hide My Email addresses show up too. This project is a 
 reverse engineering attempt and **is not affiliated with Apple in any way**.
 
+> **On Omarchy?** See [OMARCHY.md](OMARCHY.md) for a start-to-finish guide covering
+> Chromium's flag-managed extension list, Arch's socket-activated Docker, and keeping the
+> anisette server alive across reboots.
+
 > **Note:** Most of this project was written with AI assistance (and reviewed by a human).
 > It works with my own Apple account, but that's no guarantee it will work with yours.
 > Your passwords never leave your computer, and nothing is ever changed in your Apple
