@@ -4,6 +4,8 @@
 set -uo pipefail
 source "$(dirname "$0")/omarchy-keychain-env"
 domain="${1:?domain required}"; username="${2:-}"; kind="${3:-password}"
+LOG="$STATE_DIR/copy.log"
+echo "$(date -Is) invoked domain=$domain kind=$kind" >>"$LOG"
 # A username is already on screen and is not a secret, so it is copied directly
 # rather than round-tripping through the vault.
 if [ "$kind" = "username" ]; then

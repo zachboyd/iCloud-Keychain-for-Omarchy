@@ -109,14 +109,13 @@ Item {
     syncProc.running = true
   }
 
-  // No stdout collector on purpose: the secret goes to wl-copy, not through QML.
-  Process { id: copyProc; running: false }
-
+  // Detached, not a Process: wl-copy forks a server to own the selection, and that
+  // server dies with the process group when a tracked Process finishes - leaving an
+  // empty clipboard. execDetached gives it its own session so the selection survives.
+  // It also means the secret never passes through this process, which is the point.
   function copySecret(domain, username, kind) {
-    if (copyProc.running) return
-    copyProc.command = [root.bin + "omarchy-keychain-copy", String(domain || ""),
-                        String(username || ""), String(kind || "password")]
-    copyProc.running = true
+    Quickshell.execDetached([root.bin + "omarchy-keychain-copy", String(domain || ""),
+                             String(username || ""), String(kind || "password")])
   }
 
   function authenticate(action) {

@@ -9,7 +9,7 @@ Panel {
   id: root
   moduleName: "icloud.keychain"
   ipcTarget: "icloud.keychain"
-  manageIpc: true
+  manageIpc: false
 
   readonly property color foreground: bar ? bar.foreground : Color.foreground
   readonly property color urgent: bar ? bar.urgent : Color.urgent
@@ -82,6 +82,17 @@ Panel {
   }
 
   Main { id: data; settings: root.settings }
+
+  IpcHandler {
+    target: root.ipcTarget
+    function open(): void { root.open() }
+    function close(): void { root.close() }
+    function toggle(): void { root.toggle() }
+    // Same path the per-field buttons take, reachable from a script.
+    function copy(domain: string, username: string, kind: string): void {
+      data.copySecret(domain, username, kind)
+    }
+  }
 
   Timer {
     interval: Math.max(15, Number(root.setting("refreshIntervalSec", 60))) * 1000
