@@ -27,13 +27,13 @@ Panel {
   property string openRow: ""
 
   function codeFor(domain, username) {
-    var list = data.codes || []
+    var list = vault.codes || []
     for (var i = 0; i < list.length; i++)
       if (list[i].domain === domain && list[i].username === username) return list[i]
     return null
   }
 
-  readonly property bool attention: data.needsAuth || data.stale
+  readonly property bool attention: vault.needsAuth || vault.stale
   // Each credential carries its own period and exact rollover second, so the
   // countdown is derived per row rather than assuming a shared 30s window.
   function secondsFor(entry) {
@@ -57,19 +57,19 @@ Panel {
   }
 
   readonly property string stateLabel: {
-    if (!data.loaded) return "checking"
-    if (!data.signedIn) return "signed out"
-    if (data.needsAuth) return "needs you"
-    if (data.stale) return "stale"
+    if (!vault.loaded) return "checking"
+    if (!vault.signedIn) return "signed out"
+    if (vault.needsAuth) return "needs you"
+    if (vault.stale) return "stale"
     return "synced"
   }
   readonly property color stateColor:
-    (!data.signedIn || data.needsAuth) ? urgent
-    : data.stale ? accent : foreground
+    (!vault.signedIn || vault.needsAuth) ? urgent
+    : vault.stale ? accent : foreground
 
   readonly property var filtered: {
     var q = query.trim().toLowerCase()
-    var src = data.logins || []
+    var src = vault.logins || []
     var out = []
     for (var i = 0; i < src.length && out.length < 40; i++) {
       var r = src[i]
@@ -81,7 +81,9 @@ Panel {
     return out
   }
 
-  Main { id: data; settings: root.settings }
+  // NOT `data`: every QQuickItem has a built-in `data` property holding its
+  // children, which shadows an id of that name inside any Item scope.
+  Main { id: vault; settings: root.settings }
 
   IpcHandler {
     target: root.ipcTarget
@@ -90,14 +92,14 @@ Panel {
     function toggle(): void { root.toggle() }
     // Same path the per-field buttons take, reachable from a script.
     function copy(domain: string, username: string, kind: string): void {
-      data.copySecret(domain, username, kind)
+      vault.copySecret(domain, username, kind)
     }
   }
 
   Timer {
     interval: Math.max(15, Number(root.setting("refreshIntervalSec", 60))) * 1000
     running: true; repeat: true
-    onTriggered: data.refreshStatus()
+    onTriggered: vault.refreshStatus()
   }
   Timer {
     interval: 1000; running: root.opened; repeat: true
@@ -106,14 +108,14 @@ Panel {
   Timer {
     // Codes roll every 30s; refetch just after each boundary.
     interval: 15000; running: root.opened; repeat: true
-    onTriggered: data.refreshCodes()
+    onTriggered: vault.refreshCodes()
   }
 
   onOpenedChanged: if (opened) {
     root.nowMs = Date.now()
     root.query = ""
     root.openRow = ""
-    data.refreshStatus(); data.refreshCodes(); data.refreshLogins()
+    vault.refreshStatus(); vault.refreshCodes(); vault.refreshLogins()
   }
 
   BarIconButton {
@@ -123,7 +125,7 @@ Panel {
     text: "󰌋"
     active: root.attention
     onPressed: function(buttonCode) {
-      if (buttonCode === Qt.RightButton) data.syncNow()
+      if (buttonCode === Qt.RightButton) vault.syncNow()
       else root.toggle()
     }
   }
@@ -171,7 +173,7 @@ Panel {
                 font.weight: Font.DemiBold
               }
               Text {
-                text: data.username || "not signed in"
+                text: vault.username || "not signed in"
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: root.fs - 1
@@ -208,9 +210,9 @@ Panel {
 
             Repeater {
               model: [
-                { k: "logins",     v: data.credentials > 0 ? String(data.credentials) : "—" },
-                { k: "codes",      v: data.totpCount > 0 ? String(data.totpCount) : "—" },
-                { k: "synced",     v: data.vaultAge > 0 ? root.relTime(data.vaultAge) : "never" }
+                { k: "logins",     v: vault.credentials > 0 ? String(vault.credentials) : "—" },
+                { k: "codes",      v: vault.totpCount > 0 ? String(vault.totpCount) : "—" },
+                { k: "synced",     v: vault.vaultAge > 0 ? root.relTime(vault.vaultAge) : "never" }
               ]
               Column {
                 spacing: Style.space(1)
@@ -261,7 +263,7 @@ Panel {
 
               Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Search " + (data.credentials || 0) + " logins…"
+                text: "Search " + (vault.credentials || 0) + " logins…"
                 color: root.dim
                 font: parent.font
                 visible: parent.text === ""
@@ -276,7 +278,7 @@ Panel {
 
             Repeater {
               model: [
-                { label: data.busy ? "Syncing\u2026" : "Sync now", act: "sync" },
+                { label: vault.busy ? "Syncing\u2026" : "Sync now", act: "sync" },
                 { label: "Re-authenticate",                        act: "login" },
                 { label: "Hide My Email",                          act: "show" }
               ]
@@ -291,8 +293,8 @@ Panel {
                 fontSize: Style.font.bodySmall
                 onClicked: {
                   console.log("keychain: action", modelData.act)
-                  if (modelData.act === "sync") data.syncNow()
-                  else { data.authenticate(modelData.act); root.close() }
+                  if (modelData.act === "sync") vault.syncNow()
+                  else { vault.authenticate(modelData.act); root.close() }
                 }
               }
             }
@@ -422,7 +424,7 @@ Panel {
                       fontSize: Style.font.bodySmall
                       onClicked: {
                         console.log("keychain: copy", modelData.kind)
-                        data.copySecret(entry.rowData.domain, entry.rowData.username,
+                        vault.copySecret(entry.rowData.domain, entry.rowData.username,
                                         modelData.kind)
                       }
                     }
