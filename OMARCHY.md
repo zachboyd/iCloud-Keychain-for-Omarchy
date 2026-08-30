@@ -242,45 +242,21 @@ the moment you click so it's never stale. `icp show` browses everything from the
 
 ## Optional: the bar widget
 
-`omarchy/install.sh` adds a Quickshell bar widget so the keychain lives in your bar
-instead of a terminal. Run it after `icp login` has succeeded — the widget presents the
-vault, it does not create it.
+Prefer the keychain in your bar instead of a terminal? The Quickshell widget lives in its
+own repo:
+
+**[EttienneM/omarchy-keychain](https://github.com/EttienneM/omarchy-keychain)**
 
 ```bash
-omarchy/install.sh
+git clone https://github.com/EttienneM/omarchy-keychain.git
+cd omarchy-keychain && ./install.sh
 ```
 
-A key icon appears in the bar. Clicking it opens a panel with:
-
-- **vault state** — logins, verification codes, and how long ago it last synced, with a
-  pill that turns urgent when Apple needs you
-- **Sync now**, **Re-authenticate**, and **Hide My Email** buttons, always in reach
-- **search** over your logins. The panel stays compact until you type: results appear
-  only for a query, and a matching **verification code** shows inline on its row with a
-  live countdown, using that credential's own period and rollover second rather than
-  assuming 30 seconds
-- **click a result to expand it**, then copy the **username**, **password**, or **code**
-  individually rather than getting whichever field the row decided to give you
-
-The installer also adds a systemd user timer that syncs every four hours. That matters
-for more than freshness: it keeps the vault under the 6-hour staleness threshold, so the
-browser extension's own auto-sync never fires. Sync becomes scheduled and predictable
-instead of a side effect of the extension pinging the native host — which is what
-produces a burst of Apple sign-in prompts when a token has quietly expired.
-
-Two deliberate design choices worth knowing:
-
-- **Passwords are never displayed and never enter the shell process.** Copying runs
-  `icp copy | wl-copy` as a subprocess whose stdout the widget does not read.
-- **Authentication happens in a real terminal**, not a QML text field. The button opens a
-  floating terminal running `icp login`; piping credentials through the shell process
-  would be a worse security posture for a cosmetic gain.
-
-Bind it to a key if you like:
-
-```
-omarchy-shell icloud.keychain toggle
-```
+It gives you vault freshness in the bar, search over your logins, verification codes with
+live countdowns, and per-field copy for username, password and code — plus a systemd timer
+that syncs every four hours, which keeps the vault under the 6-hour staleness threshold so
+the browser extension's own auto-sync never fires. Install it after `icp login` has
+succeeded; the widget presents the vault, it does not create one.
 
 ## When something breaks
 
