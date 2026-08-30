@@ -26,6 +26,22 @@ Panel {
   // domain|username of the row whose actions are showing, "" for none.
   property string openRow: ""
 
+  // rowKey|kind of the field copied most recently, cleared on a timer so the
+  // confirmation fades by itself. Only one can be showing at a time, which is
+  // fine - copying a second field means you are done looking at the first.
+  property string copiedTag: ""
+
+  function markCopied(tag) {
+    root.copiedTag = tag
+    copiedReset.restart()
+  }
+
+  Timer {
+    id: copiedReset
+    interval: 2500
+    onTriggered: root.copiedTag = ""
+  }
+
   function codeFor(domain, username) {
     var list = vault.codes || []
     for (var i = 0; i < list.length; i++)
@@ -115,6 +131,7 @@ Panel {
     root.nowMs = Date.now()
     root.query = ""
     root.openRow = ""
+    root.copiedTag = ""
     vault.refreshStatus(); vault.refreshCodes(); vault.refreshLogins()
   }
 
@@ -259,7 +276,7 @@ Panel {
               font.pixelSize: root.fs - 1
               selectByMouse: true
               clip: true
-              onTextChanged: { root.query = text; root.openRow = "" }
+              onTextChanged: { root.query = text; root.openRow = ""; root.copiedTag = "" }
 
               Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -417,7 +434,13 @@ Panel {
                       // name; without this the label and kind come back undefined.
                       required property var modelData
 
-                      text: modelData.label
+                      readonly property string tag: entry.rowKey + "|" + modelData.kind
+                      readonly property bool copied: root.copiedTag === tag
+
+                      // The tick is appended rather than replacing the label so the
+                      // button keeps its identity while confirming.
+                      text: copied ? modelData.label + "  \u2713" : modelData.label
+                      active: copied
                       bordered: true
                       foreground: root.foreground
                       fontFamily: root.fontFamily
@@ -425,7 +448,8 @@ Panel {
                       onClicked: {
                         console.log("keychain: copy", modelData.kind)
                         vault.copySecret(entry.rowData.domain, entry.rowData.username,
-                                        modelData.kind)
+                                         modelData.kind)
+                        root.markCopied(tag)
                       }
                     }
                   }
