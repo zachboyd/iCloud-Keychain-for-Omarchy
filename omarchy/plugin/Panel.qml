@@ -144,6 +144,7 @@ Panel {
 
       Flickable {
         anchors.fill: parent
+        contentWidth: width
         contentHeight: column.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -275,47 +276,26 @@ Panel {
 
             Repeater {
               model: [
-                { label: data.busy ? "Syncing…" : "Sync now", act: "sync" },
-                { label: "Re-authenticate",                   act: "login" },
-                { label: "Hide My Email",                     act: "show" }
+                { label: data.busy ? "Syncing\u2026" : "Sync now", act: "sync" },
+                { label: "Re-authenticate",                        act: "login" },
+                { label: "Hide My Email",                          act: "show" }
               ]
-              Rectangle {
-                implicitWidth: actLabel.implicitWidth + Style.space(20)
-                implicitHeight: Style.space(28)
-                radius: Style.space(5)
-                color: actHover.hovered ? root.alpha(root.accent, 0.18)
-                                        : root.alpha(root.foreground, 0.07)
-                border.width: 1
-                border.color: root.alpha(root.foreground, 0.14)
 
-                HoverHandler { id: actHover }
-                TapHandler {
-                  onTapped: {
-                    if (modelData.act === "sync") data.syncNow()
-                    else data.authenticate(modelData.act)
-                    if (modelData.act !== "sync") root.close()
-                  }
-                }
-                Text {
-                  id: actLabel
-                  anchors.centerIn: parent
-                  text: modelData.label
-                  color: root.foreground
-                  font.family: root.fontFamily
-                  font.pixelSize: root.fs - 2
+              Button {
+                required property var modelData
+
+                text: modelData.label
+                bordered: true
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                fontSize: Style.font.bodySmall
+                onClicked: {
+                  console.log("keychain: action", modelData.act)
+                  if (modelData.act === "sync") data.syncNow()
+                  else { data.authenticate(modelData.act); root.close() }
                 }
               }
             }
-          }
-
-          Text {
-            width: parent.width
-            visible: data.needsAuth
-            text: "Apple is asking for a verification code. Re-authenticate to resume syncing."
-            color: root.urgent
-            wrapMode: Text.WordWrap
-            font.family: root.fontFamily
-            font.pixelSize: root.fs - 2
           }
 
           // ------------------------------------------------------ results
@@ -334,6 +314,12 @@ Panel {
                 readonly property string rowKey: modelData.domain + "|" + modelData.username
                 readonly property bool isOpen: root.openRow === rowKey
                 // Only looked up while the row is on screen; the codes list is small.
+                readonly property var fieldActions: {
+                  var m = [{ label: "Username", kind: "username" },
+                           { label: "Password", kind: "password" }]
+                  if (modelData.has_totp) m.push({ label: "Code", kind: "totp" })
+                  return m
+                }
                 readonly property var liveCode: modelData.has_totp
                   ? root.codeFor(modelData.domain, modelData.username) : null
 
@@ -342,11 +328,15 @@ Panel {
                   implicitHeight: Style.space(30)
                   radius: Style.space(5)
                   color: entry.isOpen ? root.alpha(root.accent, 0.14)
-                       : rowHover.hovered ? root.alpha(root.foreground, 0.07) : "transparent"
+                       : rowHover.containsMouse ? root.alpha(root.foreground, 0.07) : "transparent"
 
-                  HoverHandler { id: rowHover }
-                  TapHandler {
-                    onTapped: root.openRow = entry.isOpen ? "" : entry.rowKey
+                  MouseArea {
+                    id: rowHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { console.log("keychain: row", entry.rowKey); root.openRow = entry.isOpen ? "" : entry.rowKey }
                   }
 
                   Column {
@@ -412,41 +402,28 @@ Panel {
                 // --------------------------------------------- per-field copy
                 Row {
                   visible: entry.isOpen
-                  height: visible ? implicitHeight : 0
                   leftPadding: Style.space(8)
                   topPadding: Style.space(4)
                   bottomPadding: Style.space(8)
                   spacing: Style.space(6)
 
                   Repeater {
-                    model: {
-                      var m = [{ label: "Username", kind: "username" },
-                               { label: "Password", kind: "password" }]
-                      if (entry.rowData.has_totp) m.push({ label: "Code", kind: "totp" })
-                      return m
-                    }
+                    model: entry.fieldActions
 
-                    Rectangle {
-                      implicitWidth: fieldLabel.implicitWidth + Style.space(18)
-                      implicitHeight: Style.space(24)
-                      radius: Style.space(4)
-                      color: fieldHover.hovered ? root.alpha(root.accent, 0.22)
-                                                : root.alpha(root.foreground, 0.08)
-                      border.width: 1
-                      border.color: root.alpha(root.foreground, 0.14)
+                    Button {
+                      // Qt 6 only injects modelData into a delegate that asks for it by
+                      // name; without this the label and kind come back undefined.
+                      required property var modelData
 
-                      HoverHandler { id: fieldHover }
-                      TapHandler {
-                        onTapped: data.copySecret(entry.rowData.domain,
-                                                  entry.rowData.username, modelData.kind)
-                      }
-                      Text {
-                        id: fieldLabel
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: root.foreground
-                        font.family: root.fontFamily
-                        font.pixelSize: root.fs - 3
+                      text: modelData.label
+                      bordered: true
+                      foreground: root.foreground
+                      fontFamily: root.fontFamily
+                      fontSize: Style.font.bodySmall
+                      onClicked: {
+                        console.log("keychain: copy", modelData.kind)
+                        data.copySecret(entry.rowData.domain, entry.rowData.username,
+                                        modelData.kind)
                       }
                     }
                   }
