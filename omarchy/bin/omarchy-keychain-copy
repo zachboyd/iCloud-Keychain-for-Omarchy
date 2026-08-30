@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Put a password or verification code on the clipboard. Takes argv, never a shell
+# string, and pipes straight to wl-copy so the secret never enters the caller's memory.
+set -uo pipefail
+source "$(dirname "$0")/omarchy-keychain-env"
+domain="${1:?domain required}"; username="${2:-}"; kind="${3:-password}"
+args=(copy --domain "$domain")
+[ -n "$username" ] && args+=(--username "$username")
+[ "$kind" = "totp" ] && args+=(--totp)
+
+if "$ICP_BIN" "${args[@]}" | wl-copy; then
+  notify-send -a "iCloud Keychain" -t 2500 \
+    "Copied $([ "$kind" = totp ] && echo 'verification code' || echo password)" "$domain"
+else
+  notify-send -a "iCloud Keychain" -u critical "Copy failed" "$domain"
+fi

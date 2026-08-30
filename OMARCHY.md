@@ -240,6 +240,45 @@ matching logins. On a two-factor field it offers the current code instead, regen
 the moment you click so it's never stale. `icp show` browses everything from the terminal
 — type to filter, <kbd>Enter</kbd> reveals, <kbd>Esc</kbd> quits.
 
+## Optional: the bar widget
+
+`omarchy/install.sh` adds a Quickshell bar widget so the keychain lives in your bar
+instead of a terminal. Run it after `icp login` has succeeded — the widget presents the
+vault, it does not create it.
+
+```bash
+omarchy/install.sh
+```
+
+A key icon appears in the bar. Clicking it opens a panel with:
+
+- **vault state** — logins, verification codes, and how long ago it last synced, with a
+  pill that turns urgent when Apple needs you
+- **search** over your logins; clicking one copies its password
+- **verification codes** with live countdowns, using each credential's own period and
+  rollover second rather than assuming 30 seconds
+- **Sync now**, **Re-authenticate**, and **Hide My Email** buttons
+
+The installer also adds a systemd user timer that syncs every four hours. That matters
+for more than freshness: it keeps the vault under the 6-hour staleness threshold, so the
+browser extension's own auto-sync never fires. Sync becomes scheduled and predictable
+instead of a side effect of the extension pinging the native host — which is what
+produces a burst of Apple sign-in prompts when a token has quietly expired.
+
+Two deliberate design choices worth knowing:
+
+- **Passwords are never displayed and never enter the shell process.** Copying runs
+  `icp copy | wl-copy` as a subprocess whose stdout the widget does not read.
+- **Authentication happens in a real terminal**, not a QML text field. The button opens a
+  floating terminal running `icp login`; piping credentials through the shell process
+  would be a worse security posture for a cosmetic gain.
+
+Bind it to a key if you like:
+
+```
+omarchy-shell icloud.keychain toggle
+```
+
 ## When something breaks
 
 ### "Enter the correct password" — but the password is right

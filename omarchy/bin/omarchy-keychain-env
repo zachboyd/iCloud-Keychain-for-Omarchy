@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Shared location of the icp checkout. Override with ICP_HOME in ~/.config/environment.d/.
+ICP_HOME="${ICP_HOME:-$HOME/Code/Omakeychain/src}"
+ICP_BIN="$ICP_HOME/.venv/bin/icp"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/keychain"
+STATE_FILE="$STATE_DIR/last-sync.json"
+mkdir -p "$STATE_DIR"

@@ -7,6 +7,7 @@ Commands: login, show, sync, logout. `show` also folds in Hide My Email aliases.
 """
 import argparse
 import base64
+import json
 import logging
 import sys
 import time
@@ -14,7 +15,7 @@ import uuid
 from datetime import datetime, timezone
 
 from . import ui
-from .. import diag
+from .. import diag, paths
 from ..auth import grandslam as auth, icloud, session
 from ..auth.anisette import Anisette, AnisetteError
 from ..auth.device import Device
@@ -678,6 +679,142 @@ def _ensure_web_session(s: dict, *, interactive: bool):
     return sess, account_data
 
 
+def _vault_stats():
+    """(count, totp_count, mtime) for the vault without decrypting more than once."""
+    from ..vault.store import load_vault
+    try:
+        store = load_vault()
+    except Exception:  # noqa: BLE001 - a locked keyring must not break status output
+        return None, None, None
+    creds = store.all()
+    f = paths.vault_file()
+    mtime = f.stat().st_mtime if f.exists() else None
+    return len(creds), sum(1 for c in creds if c.totp), mtime
+
+
+def cmd_status(args) -> int:
+    """Machine-readable session/vault state. Feeds the Omarchy bar widget."""
+    from ..hme.store import load_aliases
+
+    out = {"signed_in": False, "octagon_joined": False, "credentials": None,
+           "totp_count": None, "aliases": None, "vault_age_seconds": None,
+           "username": None, "icloud_token": None, "anisette_ok": None}
+
+    try:
+        s = session.load()
+    except SessionError:
+        s = None
+    if s:
+        out["signed_in"] = True
+        out["username"] = s.get("username")
+        out["octagon_joined"] = bool((s.get("octagon") or {}).get("peer_id"))
+        tok = (s.get("app_tokens") or {}).get(ICLOUD_AUTH_TOKEN) or {}
+        if tok.get("expiry"):
+            exp = _utc(tok["expiry"])
+            out["icloud_token"] = {
+                "expires": exp.isoformat(),
+                "expired": exp <= datetime.now(timezone.utc),
+            }
+
+    n, n_totp, mtime = _vault_stats()
+    out["credentials"], out["totp_count"] = n, n_totp
+    if mtime:
+        out["vault_age_seconds"] = int(time.time() - mtime)
+    try:
+        out["aliases"] = len(load_aliases())
+    except Exception:  # noqa: BLE001
+        out["aliases"] = None
+
+    if not args.no_probe:
+        try:
+            Anisette(args.anisette).headers()
+            out["anisette_ok"] = True
+        except AnisetteError:
+            out["anisette_ok"] = False
+
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_codes(args) -> int:
+    """Current verification codes as JSON. Only entries that actually have one."""
+    from ..vault.store import load_vault
+
+    try:
+        store = load_vault()
+    except Exception as e:  # noqa: BLE001
+        ui.err(f"could not open the vault: {e}")
+        return 1
+    now = time.time()
+    rows = []
+    for c in store.all():
+        if not c.totp:
+            continue
+        t = totp_generate(c.totp) or {}
+        if not t.get("code"):
+            continue
+        # `expires` is the exact rollover second and `period` is per-credential, so a
+        # caller can count down truthfully instead of assuming a 30s window.
+        rows.append({"title": c.title or c.domain, "domain": c.domain,
+                     "username": c.username, "code": t["code"],
+                     "expires": t.get("expires"), "period": t.get("period", 30),
+                     "seconds_left": max(0, int((t.get("expires") or now) - now))})
+    rows.sort(key=lambda r: (r["title"] or "").lower())
+    print(json.dumps(rows))
+    return 0
+
+
+def cmd_list(args) -> int:
+    """Logins as JSON, deliberately without passwords - for pickers and widgets."""
+    from ..vault.store import load_vault
+
+    try:
+        store = load_vault()
+    except Exception as e:  # noqa: BLE001
+        ui.err(f"could not open the vault: {e}")
+        return 1
+    rows = [{"title": c.title or c.domain, "domain": c.domain,
+             "username": c.username, "has_totp": bool(c.totp),
+             "recency": c.recency}
+            for c in store.all()]
+    rows.sort(key=lambda r: (-r["recency"], (r["title"] or "").lower()))
+    print(json.dumps(rows))
+    return 0
+
+
+def cmd_copy(args) -> int:
+    """Write one password to stdout and nothing else, for piping into wl-copy.
+
+    Deliberately separate from `show`: a caller that only needs to put a password on the
+    clipboard should never have it pass through a UI process's memory or scrollback.
+    """
+    from ..vault.store import load_vault
+
+    try:
+        store = load_vault()
+    except Exception as e:  # noqa: BLE001
+        ui.err(f"could not open the vault: {e}")
+        return 1
+    matches = [c for c in store.all()
+               if c.domain == args.domain
+               and (args.username is None or c.username == args.username)]
+    if not matches:
+        ui.err("no matching credential")
+        return 1
+    if len(matches) > 1 and args.username is None:
+        ui.err(f"{len(matches)} credentials for {args.domain} - pass --username")
+        return 1
+    if args.totp:
+        field = (totp_generate(matches[0].totp) or {}).get("code") or ""
+        if not field:
+            ui.err("no verification code for that credential")
+            return 1
+    else:
+        field = matches[0].password
+    sys.stdout.write(field)
+    return 0
+
+
 def cmd_logout(args) -> int:
     session.clear()
     ui.out("Session cleared. Device identity kept (use --wipe-device to remove it).")
@@ -721,6 +858,23 @@ def main(argv=None) -> int:
 
     sub.add_parser("sync", help="re-fetch and decrypt the keychain into the vault"
                    ).set_defaults(func=cmd_sync)
+
+    stp = sub.add_parser("status", help="machine-readable session/vault state as JSON")
+    stp.add_argument("--no-probe", action="store_true",
+                     help="skip the anisette reachability check")
+    stp.set_defaults(func=cmd_status)
+
+    sub.add_parser("codes", help="current verification codes as JSON"
+                   ).set_defaults(func=cmd_codes)
+
+    sub.add_parser("list", help="logins as JSON, without passwords"
+                   ).set_defaults(func=cmd_list)
+
+    cp = sub.add_parser("copy", help="write one password to stdout for piping to a clipboard")
+    cp.add_argument("--domain", required=True)
+    cp.add_argument("--username")
+    cp.add_argument("--totp", action="store_true", help="emit the verification code instead")
+    cp.set_defaults(func=cmd_copy)
 
     op = sub.add_parser("logout", help="clear the stored session")
     op.add_argument("--wipe-device", action="store_true", help="also remove the device identity")
