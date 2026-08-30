@@ -23,6 +23,15 @@ Panel {
   // the truth instead of freezing at the moment it was built.
   property double nowMs: Date.now()
   property string query: ""
+  // domain|username of the row whose actions are showing, "" for none.
+  property string openRow: ""
+
+  function codeFor(domain, username) {
+    var list = data.codes || []
+    for (var i = 0; i < list.length; i++)
+      if (list[i].domain === domain && list[i].username === username) return list[i]
+    return null
+  }
 
   readonly property bool attention: data.needsAuth || data.stale
   // Each credential carries its own period and exact rollover second, so the
@@ -92,6 +101,7 @@ Panel {
   onOpenedChanged: if (opened) {
     root.nowMs = Date.now()
     root.query = ""
+    root.openRow = ""
     data.refreshStatus(); data.refreshCodes(); data.refreshLogins()
   }
 
@@ -235,7 +245,7 @@ Panel {
               font.pixelSize: root.fs - 1
               selectByMouse: true
               clip: true
-              onTextChanged: root.query = text
+              onTextChanged: { root.query = text; root.openRow = "" }
 
               Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -245,74 +255,6 @@ Panel {
                 visible: parent.text === ""
               }
             }
-          }
-
-          // ------------------------------------------------------ results
-          Column {
-            width: parent.width
-            spacing: Style.space(2)
-            visible: root.query.trim() !== ""
-
-            Repeater {
-              model: root.filtered
-              Rectangle {
-                width: parent.width
-                implicitHeight: Style.space(30)
-                radius: Style.space(5)
-                color: rowHover.hovered ? root.alpha(root.foreground, 0.07) : "transparent"
-
-                HoverHandler { id: rowHover }
-                TapHandler {
-                  onTapped: data.copySecret(modelData.domain, modelData.username, "password")
-                }
-
-                Column {
-                  anchors.left: parent.left
-                  anchors.leftMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width - Style.space(90)
-                  spacing: 0
-                  Text {
-                    text: modelData.title
-                    color: root.foreground
-                    elide: Text.ElideRight
-                    width: parent.width
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fs - 1
-                  }
-                  Text {
-                    text: modelData.username
-                    color: root.dim
-                    elide: Text.ElideRight
-                    width: parent.width
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fs - 3
-                  }
-                }
-                Text {
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: rowHover.hovered ? "copy" : (modelData.has_totp ? "󰯄" : "")
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: root.fs - 2
-                }
-              }
-            }
-
-            Text {
-              visible: root.filtered.length === 0
-              text: "No match"
-              color: root.dim
-              font.family: root.fontFamily
-              font.pixelSize: root.fs - 1
-            }
-          }
-
-          Rectangle {
-            width: parent.width; height: 1
-            color: root.alpha(root.foreground, 0.12)
           }
 
           // ------------------------------------------------------ actions
@@ -365,72 +307,157 @@ Panel {
             font.pixelSize: root.fs - 2
           }
 
-          // ------------------------------------------- verification codes
+          // ------------------------------------------------------ results
           Column {
             width: parent.width
-            spacing: Style.space(6)
-            visible: (data.codes || []).length > 0
-
-            Row {
-              width: parent.width
-              Text {
-                text: "VERIFICATION CODES"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: root.fs - 3
-                font.letterSpacing: 1.2
-              }
-            }
+            spacing: Style.space(2)
+            visible: root.query.trim() !== ""
 
             Repeater {
-              model: data.codes || []
-              Rectangle {
+              model: root.filtered
+
+              Column {
+                id: entry
                 width: parent.width
-                implicitHeight: Style.space(30)
-                radius: Style.space(5)
-                color: codeHover.hovered ? root.alpha(root.foreground, 0.07) : "transparent"
+                readonly property var rowData: modelData
+                readonly property string rowKey: modelData.domain + "|" + modelData.username
+                readonly property bool isOpen: root.openRow === rowKey
+                // Only looked up while the row is on screen; the codes list is small.
+                readonly property var liveCode: modelData.has_totp
+                  ? root.codeFor(modelData.domain, modelData.username) : null
 
-                HoverHandler { id: codeHover }
-                TapHandler {
-                  onTapped: data.copySecret(modelData.domain, modelData.username, "totp")
-                }
+                Rectangle {
+                  width: parent.width
+                  implicitHeight: Style.space(30)
+                  radius: Style.space(5)
+                  color: entry.isOpen ? root.alpha(root.accent, 0.14)
+                       : rowHover.hovered ? root.alpha(root.foreground, 0.07) : "transparent"
 
-                Text {
-                  anchors.left: parent.left
-                  anchors.leftMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width - Style.space(100)
-                  text: modelData.title + "  ·  " + modelData.username
-                  color: root.foreground
-                  elide: Text.ElideRight
-                  font.family: root.fontFamily
-                  font.pixelSize: root.fs - 1
-                }
-                Row {
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(8)
-
-                  Text {
-                    text: modelData.code
-                    color: root.accent
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fs + 1
-                    font.weight: Font.DemiBold
+                  HoverHandler { id: rowHover }
+                  TapHandler {
+                    onTapped: root.openRow = entry.isOpen ? "" : entry.rowKey
                   }
-                  Text {
+
+                  Column {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.secondsFor(modelData) >= 0
-                    text: root.secondsFor(modelData) + "s"
-                    color: root.secondsFor(modelData) <= 5 ? root.urgent : root.dim
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fs - 3
+                    width: parent.width - Style.space(120)
+                    spacing: 0
+                    Text {
+                      text: entry.rowData.title
+                      color: root.foreground
+                      elide: Text.ElideRight
+                      width: parent.width
+                      font.family: root.fontFamily
+                      font.pixelSize: root.fs - 1
+                    }
+                    Text {
+                      // icp's title usually already names the account, so repeating it
+                      // wastes the line - fall back to the bare domain when it does.
+                      text: String(entry.rowData.title).indexOf(entry.rowData.username) >= 0
+                            ? entry.rowData.domain : entry.rowData.username
+                      color: root.dim
+                      elide: Text.ElideRight
+                      width: parent.width
+                      font.family: root.fontFamily
+                      font.pixelSize: root.fs - 3
+                    }
+                  }
+
+                  Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(6)
+
+                    // A matching code is shown inline, so a search for the site you are
+                    // signing into surfaces its code without any further clicks.
+                    Text {
+                      visible: entry.liveCode !== null
+                      text: entry.liveCode ? entry.liveCode.code : ""
+                      color: root.accent
+                      font.family: root.fontFamily
+                      font.pixelSize: root.fs
+                      font.weight: Font.DemiBold
+                    }
+                    Text {
+                      visible: entry.liveCode !== null
+                      text: entry.liveCode ? root.secondsFor(entry.liveCode) + "s" : ""
+                      color: (entry.liveCode && root.secondsFor(entry.liveCode) <= 5)
+                             ? root.urgent : root.dim
+                      font.family: root.fontFamily
+                      font.pixelSize: root.fs - 3
+                    }
+                    Text {
+                      text: entry.isOpen ? "\u25B4" : "\u25BE"
+                      color: root.dim
+                      font.family: root.fontFamily
+                      font.pixelSize: root.fs - 2
+                    }
+                  }
+                }
+
+                // --------------------------------------------- per-field copy
+                Row {
+                  visible: entry.isOpen
+                  height: visible ? implicitHeight : 0
+                  leftPadding: Style.space(8)
+                  topPadding: Style.space(4)
+                  bottomPadding: Style.space(8)
+                  spacing: Style.space(6)
+
+                  Repeater {
+                    model: {
+                      var m = [{ label: "Username", kind: "username" },
+                               { label: "Password", kind: "password" }]
+                      if (entry.rowData.has_totp) m.push({ label: "Code", kind: "totp" })
+                      return m
+                    }
+
+                    Rectangle {
+                      implicitWidth: fieldLabel.implicitWidth + Style.space(18)
+                      implicitHeight: Style.space(24)
+                      radius: Style.space(4)
+                      color: fieldHover.hovered ? root.alpha(root.accent, 0.22)
+                                                : root.alpha(root.foreground, 0.08)
+                      border.width: 1
+                      border.color: root.alpha(root.foreground, 0.14)
+
+                      HoverHandler { id: fieldHover }
+                      TapHandler {
+                        onTapped: data.copySecret(entry.rowData.domain,
+                                                  entry.rowData.username, modelData.kind)
+                      }
+                      Text {
+                        id: fieldLabel
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        color: root.foreground
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fs - 3
+                      }
+                    }
                   }
                 }
               }
             }
+
+            Text {
+              visible: root.filtered.length === 0
+              text: "No match"
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: root.fs - 1
+            }
           }
+
+          Rectangle {
+            width: parent.width; height: 1
+            color: root.alpha(root.foreground, 0.12)
+            visible: root.query.trim() !== ""
+          }
+
         }
       }
     }

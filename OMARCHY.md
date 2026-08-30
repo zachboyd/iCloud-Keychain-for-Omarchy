@@ -254,10 +254,13 @@ A key icon appears in the bar. Clicking it opens a panel with:
 
 - **vault state** — logins, verification codes, and how long ago it last synced, with a
   pill that turns urgent when Apple needs you
-- **search** over your logins; clicking one copies its password
-- **verification codes** with live countdowns, using each credential's own period and
-  rollover second rather than assuming 30 seconds
-- **Sync now**, **Re-authenticate**, and **Hide My Email** buttons
+- **Sync now**, **Re-authenticate**, and **Hide My Email** buttons, always in reach
+- **search** over your logins. The panel stays compact until you type: results appear
+  only for a query, and a matching **verification code** shows inline on its row with a
+  live countdown, using that credential's own period and rollover second rather than
+  assuming 30 seconds
+- **click a result to expand it**, then copy the **username**, **password**, or **code**
+  individually rather than getting whichever field the row decided to give you
 
 The installer also adds a systemd user timer that syncs every four hours. That matters
 for more than freshness: it keeps the vault under the 6-hour staleness threshold, so the

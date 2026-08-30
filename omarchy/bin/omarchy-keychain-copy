@@ -4,13 +4,22 @@
 set -uo pipefail
 source "$(dirname "$0")/omarchy-keychain-env"
 domain="${1:?domain required}"; username="${2:-}"; kind="${3:-password}"
+# A username is already on screen and is not a secret, so it is copied directly
+# rather than round-tripping through the vault.
+if [ "$kind" = "username" ]; then
+  printf '%s' "$username" | wl-copy \
+    && notify-send -a "iCloud Keychain" -t 2500 "Copied username" "$domain" \
+    || notify-send -a "iCloud Keychain" -u critical "Copy failed" "$domain"
+  exit $?
+fi
+
 args=(copy --domain "$domain")
 [ -n "$username" ] && args+=(--username "$username")
 [ "$kind" = "totp" ] && args+=(--totp)
 
 if "$ICP_BIN" "${args[@]}" | wl-copy; then
   notify-send -a "iCloud Keychain" -t 2500 \
-    "Copied $([ "$kind" = totp ] && echo 'verification code' || echo password)" "$domain"
+    "Copied $([ "$kind" = totp ] && echo "verification code" || echo password)" "$domain"
 else
   notify-send -a "iCloud Keychain" -u critical "Copy failed" "$domain"
 fi
