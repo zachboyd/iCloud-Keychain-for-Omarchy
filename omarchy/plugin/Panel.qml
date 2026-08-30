@@ -309,7 +309,6 @@ Panel {
                 fontFamily: root.fontFamily
                 fontSize: Style.font.bodySmall
                 onClicked: {
-                  console.log("keychain: action", modelData.act)
                   if (modelData.act === "sync") vault.syncNow()
                   else { vault.authenticate(modelData.act); root.close() }
                 }
@@ -355,7 +354,10 @@ Panel {
                     hoverEnabled: true
                     preventStealing: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { console.log("keychain: row", entry.rowKey); root.openRow = entry.isOpen ? "" : entry.rowKey }
+                    onClicked: {
+                      root.openRow = entry.isOpen ? "" : entry.rowKey
+                      root.copiedTag = ""
+                    }
                   }
 
                   Column {
@@ -446,7 +448,6 @@ Panel {
                       fontFamily: root.fontFamily
                       fontSize: Style.font.bodySmall
                       onClicked: {
-                        console.log("keychain: copy", modelData.kind)
                         vault.copySecret(entry.rowData.domain, entry.rowData.username,
                                          modelData.kind)
                         root.markCopied(tag)

@@ -8,7 +8,6 @@
 set -uo pipefail
 source "$(dirname "$0")/omarchy-keychain-env"
 domain="${1:?domain required}"; username="${2:-}"; kind="${3:-password}"
-echo "$(date -Is) invoked domain=$domain kind=$kind" >>"$STATE_DIR/copy.log"
 
 fail() { notify-send -a "iCloud Keychain" -u critical "Copy failed" "$1"; exit 1; }
 
