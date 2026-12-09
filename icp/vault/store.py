@@ -18,9 +18,7 @@ def save_vault(store: CredentialStore) -> None:
     creds = [c.public_dict() for c in store.all()]
     box = nacl.secret.SecretBox(_master_key())
     blob = box.encrypt(json.dumps({"credentials": creds}).encode())
-    f = paths.vault_file()
-    f.write_bytes(blob)
-    f.chmod(0o600)
+    paths.write_private(paths.vault_file(), blob)
 
 
 def load_vault() -> CredentialStore:

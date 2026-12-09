@@ -56,8 +56,7 @@ grep -rhoE 'https?://[a-zA-Z0-9._~:/?#@!$&*+,;=%-]+' icp/ \
 
 ## What you need
 
-- **docker** — for the anisette server. `omarchy pkg add docker` if you don't have it,
-  then `sudo usermod -aG docker $USER` and log back in.
+- **podman (recommended, rootless) or docker** — for the anisette server. Rootless Podman avoids adding your desktop user to the root-equivalent `docker` group. If you use Docker (`omarchy pkg add docker` + `sudo usermod -aG docker $USER`), note that `docker` group membership is root-equivalent.
 - **python 3.10+** — already on Omarchy. Tested working on 3.14.
 - **An Apple device** — to receive the 2FA code, and whose passcode you know.
 
@@ -67,9 +66,16 @@ Apple's sign-in requires a piece of machine data that only Apple's own software 
 produce. The anisette server generates it locally — nothing about your account passes
 through it.
 
+Always bind port `6969` to `127.0.0.1` so the container is never exposed to your LAN:
+
 ```bash
+# Recommended (rootless Podman):
+podman run -d --name anisette \
+  -p 127.0.0.1:6969:6969 dadoum/anisette-v3-server:latest
+
+# Or with Docker:
 docker run -d --restart=always --name anisette \
-  -p 6969:6969 dadoum/anisette-v3-server:latest
+  -p 127.0.0.1:6969:6969 dadoum/anisette-v3-server:latest
 ```
 
 It takes a few seconds to provision itself. Confirm it's serving real data before
@@ -85,7 +91,7 @@ Pick a permanent home for it. The extension's identity is derived from this path
 **moving the directory later means redoing step 5**.
 
 ```bash
-git clone https://github.com/EttienneM/iCloud-Keychain-for-Omarchy.git ~/Code/icloud-keychain
+git clone https://github.com/zachboyd/iCloud-Keychain-for-Omarchy.git ~/Code/icloud-keychain
 cd ~/Code/icloud-keychain
 python3 -m venv .venv && .venv/bin/pip install -e .
 source .venv/bin/activate
@@ -101,8 +107,8 @@ icp login --debug
 
 You'll be asked for your Apple ID, your password, a 2FA code sent to your trusted
 devices, then which device's escrow bottle to use, and finally that device's passcode.
-`--debug` writes a redacted transcript to `~/.config/icp/` — secrets are replaced by
-their lengths, so it's safe to share if you need help.
+`--debug` writes a redacted transcript to `~/.config/icp/` (0600) — secrets and identifiers
+are replaced by their lengths, though you should still review the file before sharing it.
 
 > [!CAUTION]
 > Enter the passcode once, carefully. If it fails, **stop** — post the redacted
@@ -245,10 +251,10 @@ the moment you click so it's never stale. `icp show` browses everything from the
 Prefer the keychain in your bar instead of a terminal? The Quickshell widget lives in its
 own repo:
 
-**[EttienneM/omarchy-keychain](https://github.com/EttienneM/omarchy-keychain)**
+**[zachboyd/omarchy-keychain](https://github.com/zachboyd/omarchy-keychain)**
 
 ```bash
-git clone https://github.com/EttienneM/omarchy-keychain.git
+git clone https://github.com/zachboyd/omarchy-keychain.git
 cd omarchy-keychain && ./install.sh
 ```
 

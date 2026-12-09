@@ -6,7 +6,8 @@ function activeDomain() {
   return new Promise((resolve) => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       try {
-        resolve(tabs[0] ? new URL(tabs[0].url).hostname : "");
+        const u = tabs[0] ? new URL(tabs[0].url) : null;
+        resolve(u && u.protocol === "https:" ? u.hostname : "");
       } catch (_) {
         resolve("");
       }
@@ -69,7 +70,11 @@ async function main() {
   const ping = await send({ cmd: "ping" });
   if (!ping.ok) {
     subEl.textContent = "Not connected";
-    statusEl.innerHTML = `<span class="err">Host unavailable: ${ping.error || "?"}</span>`;
+    statusEl.textContent = "";
+    const err = document.createElement("span");
+    err.className = "err";
+    err.textContent = `Host unavailable: ${ping.error || "?"}`;
+    statusEl.appendChild(err);
     return;
   }
   const domain = await activeDomain();

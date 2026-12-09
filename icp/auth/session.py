@@ -1,5 +1,6 @@
 """Encrypted session store: persistent auth artifacts encrypted with a libsodium secret box,
-the master key held in the GNOME login keyring (Secret Service), or a 0600 key file if absent."""
+the master key held in the GNOME login keyring (Secret Service). Fails closed if the keyring
+is unavailable or locked unless ICP_ALLOW_INSECURE_KEY_FILE=1 is explicitly set."""
 
 import base64
 import binascii
@@ -38,31 +39,33 @@ def _decode_key(stored: bytes | str | None) -> bytes | None:
     return key if len(key) == _KEY_SIZE else None
 
 
-def _key_from_secret_service() -> bytes | None:
+def _key_from_secret_service() -> tuple[bytes | None, str | None]:
     try:
         import secretstorage
-    except Exception:
-        return None
+    except Exception as e:
+        return None, f"secretstorage import failed: {e}"
     try:
         conn = secretstorage.dbus_init()
         coll = secretstorage.get_default_collection(conn)
         if coll.is_locked() and coll.unlock():
-            logger.warning("keyring unlock dismissed; using key file fallback")
-            return None
+            return None, "keyring unlock was dismissed"
         unusable = 0
         for item in coll.search_items(_ATTRS):
             key = _decode_key(item.get_secret())
             if key is not None:
-                return key
+                return key, None
             unusable += 1
         if unusable:
             logger.warning("keyring holds %d unusable master-key item(s); replacing them", unusable)
         key = nacl.utils.random(_KEY_SIZE)
         coll.create_item(_LABEL, _ATTRS, base64.b64encode(key), replace=True)
-        return key
+        return key, None
     except Exception as e:  # dbus not running, no keyring, etc.
-        logger.warning("Secret Service unavailable (%s); using key file fallback", e)
-        return None
+        return None, str(e)
+
+
+def _allow_insecure_key_file() -> bool:
+    return os.environ.get("ICP_ALLOW_INSECURE_KEY_FILE", "").strip() == "1"
 
 
 def _key_from_file() -> bytes:
@@ -73,27 +76,28 @@ def _key_from_file() -> bytes:
             return key
         logger.warning("master key file %s is unusable; writing a fresh key", f)
     key = nacl.utils.random(_KEY_SIZE)
-    _write_private(f, base64.b64encode(key))
+    paths.write_private(f, base64.b64encode(key))
     logger.warning("Stored master key at %s (0600) - less safe than the keyring", f)
     return key
 
 
 def _master_key() -> bytes:
-    key = _key_from_secret_service()
-    return key if key is not None else _key_from_file()
-
-
-def _write_private(f, data: bytes) -> None:
-    """Write 0600 from creation - secrets must never exist world-readable, even briefly."""
-    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(data)
-    os.chmod(f, 0o600)
+    key, reason = _key_from_secret_service()
+    if key is not None:
+        return key
+    if _allow_insecure_key_file():
+        logger.warning("Secret Service unavailable (%s); using key file fallback "
+                       "(ICP_ALLOW_INSECURE_KEY_FILE=1)", reason)
+        return _key_from_file()
+    raise SessionError(
+        f"Secret Service keyring unavailable ({reason}). Unlock your login keyring and retry; "
+        "refusing to silently store an unencrypted master key on disk."
+    )
 
 
 def save(data: dict) -> None:
     box = nacl.secret.SecretBox(_master_key())
-    _write_private(paths.session_file(), box.encrypt(json.dumps(data).encode()))
+    paths.write_private(paths.session_file(), box.encrypt(json.dumps(data).encode()))
 
 
 def load() -> dict | None:

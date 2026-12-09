@@ -129,7 +129,7 @@
   function currentCode(cred) {
     if (!cred.totp) return Promise.resolve("");
     if (Date.now() / 1000 < cred.totp.expires - 1) return Promise.resolve(cred.totp.code);
-    return send({ cmd: "totp", domain: location.hostname, username: cred.username }).then((r) => {
+    return send({ cmd: "totp", username: cred.username }).then((r) => {
       if (r && r.ok && r.totp) cred.totp = r.totp;
       return cred.totp.code;
     });
@@ -173,21 +173,31 @@
 
   let tickers = [];
   let ticker = null;
+  let menuHost = null;
 
   function removeMenu() {
     if (ticker) { clearInterval(ticker); ticker = null; }
     tickers = [];
-    const m = document.getElementById("__applepw_menu");
-    if (m) m.remove();
+    if (menuHost) {
+      menuHost.remove();
+      menuHost = null;
+    }
   }
 
   function refreshCode(cred) {
     if (cred.__refreshing) return;
     cred.__refreshing = true;
-    send({ cmd: "totp", domain: location.hostname, username: cred.username }).then((r) => {
+    send({ cmd: "totp", username: cred.username }).then((r) => {
       cred.__refreshing = false;
       if (r && r.ok && r.totp) cred.totp = r.totp;
     });
+  }
+
+  function fillSelected(credMeta, anchor) {
+    send({ cmd: "get_credential", credDomain: credMeta.domain, username: credMeta.username })
+      .then((r) => {
+        if (r && r.ok && r.credential) fill(r.credential, anchor);
+      });
   }
 
   // A countdown line that repaints each second and pulls a fresh code once this one rolls over.
@@ -217,6 +227,7 @@
     row.addEventListener("mouseenter", () => (row.style.background = "#f1f5ff"));
     row.addEventListener("mouseleave", () => (row.style.background = "#fff"));
     row.addEventListener("mousedown", (e) => {
+      if (!e.isTrusted) return;
       e.preventDefault();
       onPick();
       removeMenu();
@@ -225,16 +236,22 @@
   }
 
   // `codes` mode anchors on a one-time-code field: rows offer the code itself, not the login.
+  // Rendered inside a closed Shadow DOM so page scripts cannot read usernames/TOTP codes
+  // or synthesize clicks on menu rows.
   function showMenu(anchor, creds, aliases, codes) {
     removeMenu();
     aliases = aliases || [];
     if (!creds.length && !aliases.length) return;
     const rect = anchor.getBoundingClientRect();
+    const host = document.createElement("div");
+    host.style.all = "initial";
+    host.style.position = "fixed";
+    host.style.zIndex = "2147483647";
+    host.style.top = `${rect.bottom + 2}px`;
+    host.style.left = `${rect.left}px`;
+    const shadow = host.attachShadow({ mode: "closed" });
     const menu = document.createElement("div");
-    menu.id = "__applepw_menu";
     Object.assign(menu.style, {
-      position: "fixed", zIndex: 2147483647,
-      top: `${rect.bottom + 2}px`, left: `${rect.left}px`,
       minWidth: `${Math.max(rect.width, 220)}px`,
       maxHeight: `${Math.max(160, window.innerHeight - rect.bottom - 12)}px`,
       overflowY: "auto",
@@ -254,7 +271,7 @@
                     { borderBottom: "1px solid #eee" });
     }
     for (const cred of creds) {
-      const row = menuRow(() => (codes ? fillCode(cred, anchor) : fill(cred, anchor)));
+      const row = menuRow(() => (codes ? fillCode(cred, anchor) : fillSelected(cred, anchor)));
       if (codes) {
         row.appendChild(codeLine(cred, {
           fontSize: "17px", letterSpacing: ".12em", fontVariantNumeric: "tabular-nums",
@@ -298,7 +315,9 @@
         menu.appendChild(row);
       }
     }
-    document.body.appendChild(menu);
+    shadow.appendChild(menu);
+    document.body.appendChild(host);
+    menuHost = host;
     if (tickers.length) ticker = setInterval(() => tickers.forEach((paint) => paint()), 1000);
   }
 
@@ -338,8 +357,9 @@
 
   let cache = null;
   function getMatches() {
+    if (location.protocol !== "https:") return Promise.resolve(EMPTY_MATCHES);
     if (cache) return Promise.resolve(cache);
-    return send({ cmd: "match", domain: location.hostname }).then((resp) => {
+    return send({ cmd: "match_meta" }).then((resp) => {
       cache = resp && resp.ok
         ? { credentials: resp.credentials || [], aliases: resp.aliases || [] }
         : EMPTY_MATCHES;
@@ -390,7 +410,7 @@
     // would make clicks on shadow-DOM fields (Reddit) look like outside-clicks and close the menu.
     const path = e.composedPath ? e.composedPath() : [e.target];
     for (const t of path) {
-      if (t && t.id === "__applepw_menu") return;
+      if (t && t === menuHost) return;
       if (t && t.__applepw) return;
     }
     removeMenu();

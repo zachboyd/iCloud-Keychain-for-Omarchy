@@ -36,6 +36,16 @@ class DomainMatchTests(unittest.TestCase):
     def test_empty(self):
         self.assertFalse(host.domains_match("", "example.com"))
 
+    def test_public_suffixes_and_shared_hosts_never_cross_match(self):
+        self.assertFalse(host.domains_match("github.io", "myblog.github.io"))
+        self.assertFalse(host.domains_match("myblog.github.io", "github.io"))
+        self.assertFalse(host.domains_match("evil.github.io", "myblog.github.io"))
+        self.assertTrue(host.domains_match("docs.myblog.github.io", "myblog.github.io"))
+        self.assertFalse(host.domains_match("co.uk", "bank.co.uk"))
+        self.assertFalse(host.domains_match("evil.co.uk", "bank.co.uk"))
+        self.assertTrue(host.domains_match("login.bank.co.uk", "bank.co.uk"))
+        self.assertFalse(host.domains_match("com", "example.com"))
+
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
@@ -61,6 +71,8 @@ class StoreTests(unittest.TestCase):
         hits = store.match("dash.cloudflare.com")
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].username, "me@example.com")
+        # Must NOT match attacker-controlled subdomains of another domain.
+        self.assertEqual(store.match("cloudflare.attacker.com"), [])
 
     def test_generic_label_only_item_does_not_match(self):
         store = CredentialStore([Credential("", "me@example.com", "pw", "Login")])

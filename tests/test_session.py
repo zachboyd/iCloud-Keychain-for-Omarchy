@@ -16,8 +16,10 @@ class MasterKeyTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self._old_xdg = os.environ.get("XDG_CONFIG_HOME")
         os.environ["XDG_CONFIG_HOME"] = self._tmp.name
-        # no Secret Service: force the 0600 key file fallback
+        # no Secret Service: test explicit opt-in to the 0600 key file fallback
         self._old_dbus = os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        self._old_allow = os.environ.get("ICP_ALLOW_INSECURE_KEY_FILE")
+        os.environ["ICP_ALLOW_INSECURE_KEY_FILE"] = "1"
 
     def tearDown(self):
         if self._old_xdg is None:
@@ -26,7 +28,19 @@ class MasterKeyTests(unittest.TestCase):
             os.environ["XDG_CONFIG_HOME"] = self._old_xdg
         if self._old_dbus is not None:
             os.environ["DBUS_SESSION_BUS_ADDRESS"] = self._old_dbus
+        if self._old_allow is None:
+            os.environ.pop("ICP_ALLOW_INSECURE_KEY_FILE", None)
+        else:
+            os.environ["ICP_ALLOW_INSECURE_KEY_FILE"] = self._old_allow
         self._tmp.cleanup()
+
+    def test_fails_closed_without_secret_service_by_default(self):
+        """Without ICP_ALLOW_INSECURE_KEY_FILE=1, missing keyring must raise, never write master.key."""
+        from icp.auth import session
+        os.environ.pop("ICP_ALLOW_INSECURE_KEY_FILE", None)
+        with self.assertRaises(session.SessionError):
+            session.save({"username": "alice@example.com"})
+        self.assertFalse(self._key_file().exists())
 
     @staticmethod
     def _key_file():

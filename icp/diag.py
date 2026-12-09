@@ -1,17 +1,21 @@
 """Diagnostic logging for the token flow. `login --debug` writes a redacted transcript to
-~/.config/icp/debug-<ts>.log - secret values are replaced with their length, safe to share."""
+~/.config/icp/debug-<ts>.log. Review before sharing publicly."""
 
 import json
 import logging
+import os
 import time
 from pathlib import Path
 
 from . import paths
 
-# Keys whose string values must never be written verbatim.
+# Keys whose string values must never be written verbatim, regardless of length.
 _SECRET_HINTS = (
-    "token", "pet", "sk", "spd", "m1", "m2", "secret", "password", "pwd",
-    "cookie", "auth", "prk", "et", "key", "salt", "challenge",
+    "token", "pet", "sk", "spd", "m1", "m2", "secret", "password", "pwd", "passcode",
+    "code", "cookie", "auth", "prk", "et", "key", "salt", "challenge", "email", "appleid",
+    "username", "accountname", "phone", "dsid", "adsid", "prs", "serial", "udid", "device",
+    "session", "scnt", "trust", "ticket", "voucher", "bottle", "entropy", "firstname",
+    "lastname", "fullname",
 )
 
 
@@ -24,7 +28,7 @@ def redact(value, key: str = ""):
         return [redact(v, key) for v in value]
     if isinstance(value, str):
         low = key.lower()
-        if any(h in low for h in _SECRET_HINTS) and len(value) > 8:
+        if any(h in low for h in _SECRET_HINTS) or "@" in value:
             return f"<redacted:{len(value)}>"
         if len(value) > 80:
             return f"<str:{len(value)}>"
@@ -35,13 +39,15 @@ def redact(value, key: str = ""):
 def start() -> Path:
     """Attach a DEBUG file handler; return the log path."""
     path = paths.config_dir() / f"debug-{int(time.time())}.log"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.close(fd)
+    os.chmod(path, 0o600)
     handler = logging.FileHandler(path)
     handler.setLevel(logging.DEBUG)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logger = logging.getLogger("icp")
     logger.setLevel(logging.DEBUG)
     logger.addHandler(handler)
-    path.chmod(0o600)
     return path
 
 

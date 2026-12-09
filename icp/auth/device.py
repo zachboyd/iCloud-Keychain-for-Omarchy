@@ -33,18 +33,15 @@ class Device:
         return dev
 
     def save(self) -> None:
-        f = paths.device_file()
-        f.write_text(
-            json.dumps(
-                {
-                    "device_id": self.device_id,
-                    "serial": self.serial,
-                    "local_user_uuid": self.local_user_uuid,
-                },
-                indent=2,
-            )
-        )
-        f.chmod(0o600)
+        payload = json.dumps(
+            {
+                "device_id": self.device_id,
+                "serial": self.serial,
+                "local_user_uuid": self.local_user_uuid,
+            },
+            indent=2,
+        ).encode()
+        paths.write_private(paths.device_file(), payload)
 
     def meta_headers(self) -> dict:
         """Fallback identity headers; anisette values override the X-Apple-I-MD* ones."""

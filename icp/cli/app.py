@@ -1,7 +1,8 @@
 """Command-line interface.
 
-Interactive: the Apple ID password and 2FA code are read from the terminal and never
-stored. Only the resulting tokens are persisted, encrypted.
+Interactive: the Apple ID password and 2FA code are read from the terminal. Resulting tokens
+(and, unless `--no-save-password` is given, the password for silent refresh) are persisted
+in the keyring-encrypted session file.
 
 Commands: login, show, sync, logout. `show` also folds in Hide My Email aliases.
 """
@@ -817,7 +818,10 @@ def cmd_copy(args) -> int:
 
 def cmd_logout(args) -> int:
     session.clear()
-    ui.out("Session cleared. Device identity kept (use --wipe-device to remove it).")
+    for f in (paths.vault_file(), paths.aliases_file()):
+        if f.exists():
+            f.unlink()
+    ui.out("Session and local vault cleared. Device identity kept (use --wipe-device to remove it).")
     if args.wipe_device:
         from ..paths import device_file
         f = device_file()
