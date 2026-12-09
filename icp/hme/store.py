@@ -18,9 +18,7 @@ from .client import HmeAlias
 def save_aliases(aliases: list[HmeAlias]) -> None:
     box = nacl.secret.SecretBox(_master_key())
     blob = box.encrypt(json.dumps({"aliases": [dataclasses.asdict(a) for a in aliases]}).encode())
-    f = paths.aliases_file()
-    f.write_bytes(blob)
-    f.chmod(0o600)
+    paths.write_private(paths.aliases_file(), blob)
 
 
 def load_aliases() -> list[HmeAlias]:

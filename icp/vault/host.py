@@ -77,18 +77,64 @@ def _normalize_host(value: str) -> str:
     return v
 
 
+# Common multi-label public suffixes and multi-tenant hosting suffixes so credentials never
+# match across unrelated tenants (e.g. a.github.io vs github.io, or bank.co.uk vs co.uk).
+_MULTI_LABEL_PUBLIC_SUFFIXES = frozenset({
+    "ac.uk", "co.uk", "gov.uk", "ltd.uk", "me.uk", "net.uk", "nhs.uk", "org.uk", "plc.uk",
+    "com.au", "edu.au", "gov.au", "id.au", "net.au", "org.au",
+    "co.nz", "govt.nz", "net.nz", "org.nz",
+    "co.jp", "ne.jp", "or.jp", "go.jp", "ac.jp",
+    "com.br", "net.br", "org.br", "gov.br",
+    "com.cn", "net.cn", "org.cn", "gov.cn", "com.hk", "com.tw", "com.sg",
+    "co.in", "net.in", "org.in", "gov.in", "co.za", "co.kr", "com.mx", "com.ar",
+    "com.tr", "com.ua", "co.il", "com.pl", "com.es", "com.fr", "com.de", "com.my",
+    "github.io", "gitlab.io", "pages.dev", "vercel.app", "netlify.app", "herokuapp.com",
+    "appspot.com", "cloudfront.net", "s3.amazonaws.com", "azurewebsites.net",
+    "firebaseapp.com", "web.app", "fly.dev", "onrender.com", "workers.dev",
+    "ngrok.io", "ngrok-free.app", "trycloudflare.com", "wordpress.com", "blogspot.com",
+    "tumblr.com", "myshopify.com", "wixsite.com", "duckdns.org", "ddns.net",
+})
+
+
+def _registrable_domain(host: str) -> str:
+    """Return the eTLD+1 registrable domain for `host`, or '' if `host` itself is a bare TLD,
+    IP literal, or public suffix (which must never be treated as a shared match root)."""
+    import ipaddress
+    cleaned = host.strip(".")
+    try:
+        ipaddress.ip_address(cleaned)
+        return ""
+    except ValueError:
+        pass
+    parts = [p for p in cleaned.split(".") if p]
+    if len(parts) < 2:
+        return ""
+    # Check 3-label and 2-label public suffixes (longest match wins).
+    for suffix_len in (3, 2):
+        if len(parts) >= suffix_len:
+            suffix = ".".join(parts[-suffix_len:])
+            if suffix in _MULTI_LABEL_PUBLIC_SUFFIXES:
+                if len(parts) == suffix_len:
+                    return ""  # the host IS the public suffix itself
+                return ".".join(parts[-(suffix_len + 1):])
+    return ".".join(parts[-2:])
+
+
 def domains_match(page: str, stored: str) -> bool:
     """True if a stored item's domain should autofill on `page`.
 
-    Matches exact host, and either being a sub-domain of the other (so `example.com` fills on
-    `login.example.com` and vice-versa). Conservative: requires a dotted-boundary suffix so
-    `notexample.com` never matches `example.com`.
+    Matches exact host, and either being a sub-domain of the other within the same registrable
+    domain (eTLD+1) so `example.com` fills on `login.example.com` and vice-versa, while bare
+    public/multi-tenant suffixes (`co.uk`, `github.io`, `vercel.app`) never cross-match.
     """
     p, s = _normalize_host(page), _normalize_host(stored)
     if not p or not s:
         return False
     if p == s:
         return True
+    rp, rs = _registrable_domain(p), _registrable_domain(s)
+    if not rp or rp != rs:
+        return False
     return p.endswith("." + s) or s.endswith("." + p)
 
 
@@ -120,18 +166,20 @@ _GENERIC_NAME_TOKENS = {
 def _name_matches_host(page: str, name: str) -> bool:
     """Fallback for Passwords entries that decrypt as generic items with only a saved label.
 
-    The iOS Passwords app can show a useful account name (for example "Cloudflare") even when
-    the decrypted item has no `srvr` host. Match only whole hostname labels so this stays much
-    narrower than substring matching.
+    Matches only the registrable domain's own label (e.g. `cloudflare` in `dash.cloudflare.com`),
+    never arbitrary attacker-controlled subdomains like `cloudflare.evil.com`.
     """
-    labels = {label for label in _normalize_host(page).split(".") if label}
-    if not labels:
+    reg = _registrable_domain(_normalize_host(page))
+    if not reg:
+        return False
+    sld = reg.split(".", 1)[0]
+    if not sld:
         return False
     tokens = {
         token for token in re.findall(r"[a-z0-9]+", name.lower())
         if len(token) >= 4 and token not in _GENERIC_NAME_TOKENS
     }
-    return bool(labels & tokens)
+    return sld in tokens
 
 # `agrp` is the access group of the subsystem that wrote an item, and identifies its record type.
 _AGRP_LOGIN = {"com.apple.cfnetwork", "apple"}
@@ -336,6 +384,9 @@ class CredentialStore:
         return cls(creds)
 
 
+_MAX_MESSAGE_BYTES = 1024 * 1024  # Chrome native-messaging cap is 1 MiB
+
+
 # native-messaging framing
 def read_message(stream=None) -> dict | None:
     stream = stream or sys.stdin.buffer
@@ -343,6 +394,8 @@ def read_message(stream=None) -> dict | None:
     if len(raw_len) < 4:
         return None
     (length,) = struct.unpack("<I", raw_len)
+    if length > _MAX_MESSAGE_BYTES:
+        return None
     data = stream.read(length)
     if len(data) < length:
         return None

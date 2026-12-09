@@ -9,11 +9,11 @@ import base64
 import hashlib
 import hmac
 import logging
+from pathlib import Path
 import plistlib as plist
 
 import requests
 import srp._pysrp as srp
-import urllib3
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
@@ -26,7 +26,10 @@ from ..errors import AppleError
 # Apple's SRP variant.
 srp.rfc5054_enable()
 srp.no_username_in_x()
-urllib3.disable_warnings()
+
+# gsa.apple.com chains to Apple's own "Apple Root CA" (not in standard Linux/certifi bundles).
+# Pin it to the official Apple Root CA PEM rather than disabling TLS verification.
+GSA_CA_BUNDLE = str(Path(__file__).with_name("apple_root_ca.pem"))
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +69,7 @@ class GSAClient:
         }
         resp = requests.post(
             const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
-            verify=False, timeout=10,
+            verify=GSA_CA_BUNDLE, timeout=10,
         )
         return plist.loads(resp.content)["Response"]
 
@@ -106,7 +109,7 @@ class GSAClient:
         requests.get(
             "https://gsa.apple.com/auth/verify/trusteddevice",
             headers=self._twofa_headers(dsid, idms_token),
-            verify=False, timeout=10,
+            verify=GSA_CA_BUNDLE, timeout=10,
         )
 
     def submit_trusted_factor(self, code: str, dsid: str, idms_token: str) -> bool:
@@ -114,7 +117,7 @@ class GSAClient:
         h["security-code"] = code
         resp = requests.get(
             "https://gsa.apple.com/grandslam/GsService2/validate",
-            headers=h, verify=False, timeout=10,
+            headers=h, verify=GSA_CA_BUNDLE, timeout=10,
         )
         # Apple answers 200 with an error plist for a rejected/expired code, so resp.ok alone
         # lets a failed validation through and surfaces later as a bogus -22406 on the re-auth.
@@ -144,7 +147,7 @@ class GSAClient:
             "https://gsa.apple.com/auth/verify/phone/",
             json={"phoneNumber": {"id": phone_id}, "mode": "sms"},
             headers=self._twofa_headers(dsid, idms_token),
-            verify=False, timeout=10,
+            verify=GSA_CA_BUNDLE, timeout=10,
         )
 
     def submit_sms_factor(self, code: str, dsid: str, idms_token: str, phone_id: int = 1) -> bool:
@@ -156,7 +159,7 @@ class GSAClient:
         resp = requests.post(
             "https://gsa.apple.com/auth/verify/phone/securitycode",
             json=body, headers=self._twofa_headers(dsid, idms_token),
-            verify=False, timeout=10,
+            verify=GSA_CA_BUNDLE, timeout=10,
         )
         return resp.ok
 

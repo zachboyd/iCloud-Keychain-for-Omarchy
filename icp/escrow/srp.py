@@ -200,9 +200,21 @@ class EscrowRecovery:
         h["X-Mme-Client-Info"] = self.ESCROW_MME_CLIENT_INFO  # overrides anisette's
         return h
 
+    @staticmethod
+    def _validate_host(host: str) -> None:
+        from urllib.parse import urlparse
+        parsed = urlparse(host)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        allowed = ("icloud.com", "icloud.com.cn", "apple.com")
+        is_apple = any(hostname == d or hostname.endswith("." + d) for d in allowed)
+        has_extra = bool(parsed.username or parsed.password or parsed.query or parsed.fragment)
+        if parsed.scheme != "https" or not is_apple or has_extra:
+            raise EscrowGateError(f"refusing to send escrow credentials to non-Apple host: {host!r}")
+
     def _invoke(self, command: str, request: dict) -> dict:
         """POST a single escrowproxy command. LIVE."""
         import requests
+        self._validate_host(self.host)
         body = plistlib.dumps(request)
         # verify=True: carries the PET + drives the irreversible flow, must not be MITM'd
         resp = requests.post(f"{self.host}/escrowproxy/api/{command}",

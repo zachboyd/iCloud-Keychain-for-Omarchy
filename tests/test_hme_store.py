@@ -18,6 +18,8 @@ class AliasesRoundTripTests(unittest.TestCase):
         self._old_xdg = os.environ.get("XDG_CONFIG_HOME")
         os.environ["XDG_CONFIG_HOME"] = self._tmp.name
         self._old_dbus = os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        self._old_allow = os.environ.get("ICP_ALLOW_INSECURE_KEY_FILE")
+        os.environ["ICP_ALLOW_INSECURE_KEY_FILE"] = "1"
 
     def tearDown(self):
         if self._old_xdg is None:
@@ -26,6 +28,10 @@ class AliasesRoundTripTests(unittest.TestCase):
             os.environ["XDG_CONFIG_HOME"] = self._old_xdg
         if self._old_dbus is not None:
             os.environ["DBUS_SESSION_BUS_ADDRESS"] = self._old_dbus
+        if self._old_allow is None:
+            os.environ.pop("ICP_ALLOW_INSECURE_KEY_FILE", None)
+        else:
+            os.environ["ICP_ALLOW_INSECURE_KEY_FILE"] = self._old_allow
         self._tmp.cleanup()
 
     def test_save_then_load(self):
