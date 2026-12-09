@@ -67,9 +67,14 @@ Apple's sign-in requires a piece of machine data that only Apple's own software 
 produce. The anisette server generates it locally — nothing about your account passes
 through it.
 
+Use the desktop macOS ADI backend (`anisette-server-rs`, since Apple rejects the
+Android ADI libraries used by `dadoum/anisette-v3-server`):
+
 ```bash
 docker run -d --restart=always --name anisette \
-  -p 6969:6969 dadoum/anisette-v3-server:latest
+  -p 127.0.0.1:6969:6969 \
+  -v anisette-data:/data \
+  ghcr.io/fdkevin0/anisette-server-rs:latest --backend macos
 ```
 
 It takes a few seconds to provision itself. Confirm it's serving real data before

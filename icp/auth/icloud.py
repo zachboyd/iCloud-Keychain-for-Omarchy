@@ -58,7 +58,13 @@ def login_mobileme(username: str, pet: str, adsid: str, client_id: str,
 
     resp = requests.post(url, headers=headers, data=body, verify=False, timeout=20)
     logger.debug("loginDelegates -> HTTP %s (%d bytes)", resp.status_code, len(resp.content))
-    data = plist.loads(resp.content)
+    try:
+        data = plist.loads(resp.content)
+    except Exception as e:
+        raise ICloudError(
+            f"loginDelegates returned non-plist reply (HTTP {resp.status_code}, "
+            f"{len(resp.content)} bytes)"
+        ) from e
 
     mm = data.get("delegates", {}).get("com.apple.mobileme", {})
     status = mm.get("status", data.get("status"))
@@ -93,7 +99,13 @@ def fetch_account_settings(record: dict, device: Device, anisette: Anisette,
     resp = requests.post(url, headers=headers, data="", verify=False, timeout=20)
     logger.debug("get_account_settings -> HTTP %s (%d bytes)",
                  resp.status_code, len(resp.content))
-    return resp.status_code, plist.loads(resp.content)
+    try:
+        return resp.status_code, plist.loads(resp.content)
+    except Exception as e:
+        raise ICloudError(
+            f"get_account_settings returned non-plist reply (HTTP {resp.status_code}, "
+            f"{len(resp.content)} bytes)"
+        ) from e
 
 
 def extract_webservices(settings: dict) -> dict:

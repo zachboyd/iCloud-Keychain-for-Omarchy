@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import logging
 import plistlib as plist
+import time
 
 import requests
 import srp._pysrp as srp
@@ -53,22 +54,41 @@ class GSAClient:
             "svct": "iCloud",
         }
         cpd.update(identity_headers(self.device, self.anisette))
+        cpd["X-Mme-Client-Info"] = const.GSA_CLIENT_INFO
         return cpd
 
     def _request(self, parameters: dict) -> dict:
         body = {"Header": {"Version": "1.0.1"}, "Request": {"cpd": self._cpd()}}
         body["Request"].update(parameters)
+        operation = parameters.get("o", "request")
         headers = {
-            "Content-Type": "text/x-xml-plist",
+            "Content-Type": "text/xml",
             "Accept": "*/*",
+            "Connection": "close",
             "User-Agent": const.GSA_USER_AGENT,
             "X-MMe-Client-Info": const.GSA_CLIENT_INFO,
         }
-        resp = requests.post(
-            const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
-            verify=False, timeout=10,
-        )
-        return plist.loads(resp.content)["Response"]
+        for attempt in range(2):
+            resp = requests.post(
+                const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
+                verify=False, timeout=10,
+            )
+            if resp.status_code == 503 and operation == "init" and attempt == 0:
+                time.sleep(3)
+                continue
+            break
+        try:
+            payload = plist.loads(resp.content)
+            response = payload["Response"]
+            if not isinstance(response, dict):
+                raise ValueError("missing Response dict")
+            return response
+        except Exception as e:
+            ct = resp.headers.get("Content-Type", "unknown")
+            raise GSAError(
+                f"GSA {operation} returned HTTP {resp.status_code}; expected a plist, "
+                f"got {ct} ({len(resp.content)} bytes)"
+            ) from e
 
     def authenticate(self, username: str, password: str) -> tuple[dict, dict]:
         usr = srp.User(username, bytes(), hash_alg=srp.SHA256, ng_type=srp.NG_2048)
@@ -163,13 +183,13 @@ class GSAClient:
     def _twofa_headers(self, dsid: str, idms_token: str) -> dict:
         identity_token = base64.b64encode(f"{dsid}:{idms_token}".encode()).decode()
         h = {
-            "Content-Type": "text/x-xml-plist",
-            "User-Agent": "Xcode",
+            "Content-Type": "text/xml",
+            "User-Agent": const.GSA_USER_AGENT,
             "Accept": "text/x-xml-plist",
             "Accept-Language": "en-us",
             "X-Apple-Identity-Token": identity_token,
             "X-Apple-App-Info": "com.apple.gs.xcode.auth",
-            "X-Xcode-Version": "11.2 (11B41)",
+            "X-Xcode-Version": "27.0 (27A5218g)",
             "X-Mme-Client-Info": const.GSA_CLIENT_INFO,
         }
         h.update(identity_headers(self.device, self.anisette))
