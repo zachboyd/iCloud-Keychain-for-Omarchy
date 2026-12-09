@@ -66,16 +66,22 @@ Apple's sign-in requires a piece of machine data that only Apple's own software 
 produce. The anisette server generates it locally — nothing about your account passes
 through it.
 
-Always bind port `6969` to `127.0.0.1` so the container is never exposed to your LAN:
+Always bind port `6969` to `127.0.0.1` so the container is never exposed to your LAN,
+and use the desktop macOS ADI backend (`anisette-server-rs`, since Apple rejects the
+Android ADI libraries used by `dadoum/anisette-v3-server`):
 
 ```bash
 # Recommended (rootless Podman):
 podman run -d --name anisette \
-  -p 127.0.0.1:6969:6969 dadoum/anisette-v3-server:latest
+  -p 127.0.0.1:6969:6969 \
+  -v anisette-data:/data \
+  ghcr.io/fdkevin0/anisette-server-rs:latest --backend macos
 
 # Or with Docker:
 docker run -d --restart=always --name anisette \
-  -p 127.0.0.1:6969:6969 dadoum/anisette-v3-server:latest
+  -p 127.0.0.1:6969:6969 \
+  -v anisette-data:/data \
+  ghcr.io/fdkevin0/anisette-server-rs:latest --backend macos
 ```
 
 It takes a few seconds to provision itself. Confirm it's serving real data before

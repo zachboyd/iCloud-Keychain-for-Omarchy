@@ -47,6 +47,12 @@ class GSAClient:
         self.last_complete_response: dict | None = None
         self.last_session_key: bytes | None = None
 
+    def _client_info(self) -> str:
+        return getattr(self.anisette, "client_info", const.GSA_CLIENT_INFO)
+
+    def _user_agent(self) -> str:
+        return getattr(self.anisette, "user_agent", const.GSA_USER_AGENT)
+
     def _cpd(self) -> dict:
         cpd = {
             "bootstrap": True,
@@ -56,6 +62,7 @@ class GSAClient:
             "svct": "iCloud",
         }
         cpd.update(identity_headers(self.device, self.anisette))
+        cpd["X-Mme-Client-Info"] = self._client_info()
         return cpd
 
     def _request(self, parameters: dict) -> dict:
@@ -64,8 +71,9 @@ class GSAClient:
         headers = {
             "Content-Type": "text/x-xml-plist",
             "Accept": "*/*",
-            "User-Agent": const.GSA_USER_AGENT,
-            "X-MMe-Client-Info": const.GSA_CLIENT_INFO,
+            "Connection": "close",
+            "User-Agent": self._user_agent(),
+            "X-MMe-Client-Info": self._client_info(),
         }
         resp = requests.post(
             const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
@@ -167,13 +175,13 @@ class GSAClient:
         identity_token = base64.b64encode(f"{dsid}:{idms_token}".encode()).decode()
         h = {
             "Content-Type": "text/x-xml-plist",
-            "User-Agent": "Xcode",
+            "User-Agent": self._user_agent(),
             "Accept": "text/x-xml-plist",
             "Accept-Language": "en-us",
             "X-Apple-Identity-Token": identity_token,
             "X-Apple-App-Info": "com.apple.gs.xcode.auth",
-            "X-Xcode-Version": "11.2 (11B41)",
-            "X-Mme-Client-Info": const.GSA_CLIENT_INFO,
+            "X-Xcode-Version": "27.0 (27A5218g)",
+            "X-Mme-Client-Info": self._client_info(),
         }
         h.update(identity_headers(self.device, self.anisette))
         return h
