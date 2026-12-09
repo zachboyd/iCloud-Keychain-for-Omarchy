@@ -48,6 +48,13 @@ class Anisette:
             self.headers()
         return self._user_agent
 
+    def service_client_info(self, service_identity: str) -> str:
+        """Keep the platform prefix from the anisette server, swapping only the service tag."""
+        platform, marker, _ = self.client_info.partition(" <com.apple.")
+        if not marker:
+            return self.client_info
+        return f"{platform} {service_identity}"
+
     def headers(self) -> dict:
         if self._headers is not None and time.monotonic() - self._headers_at < self._REUSE_SECONDS:
             return dict(self._headers)

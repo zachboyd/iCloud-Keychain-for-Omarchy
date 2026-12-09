@@ -68,8 +68,9 @@ class GSAClient:
     def _request(self, parameters: dict) -> dict:
         body = {"Header": {"Version": "1.0.1"}, "Request": {"cpd": self._cpd()}}
         body["Request"].update(parameters)
+        operation = parameters.get("o", "request")
         headers = {
-            "Content-Type": "text/x-xml-plist",
+            "Content-Type": "text/xml",
             "Accept": "*/*",
             "Connection": "close",
             "User-Agent": self._user_agent(),
@@ -79,7 +80,18 @@ class GSAClient:
             const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
             verify=GSA_CA_BUNDLE, timeout=10,
         )
-        return plist.loads(resp.content)["Response"]
+        try:
+            payload = plist.loads(resp.content)
+            response = payload["Response"]
+            if not isinstance(response, dict):
+                raise ValueError("missing Response dict")
+            return response
+        except Exception as e:
+            ct = resp.headers.get("Content-Type", "unknown")
+            raise GSAError(
+                f"GSA {operation} returned HTTP {resp.status_code}; expected a plist, "
+                f"got {ct} ({len(resp.content)} bytes)"
+            ) from e
 
     def authenticate(self, username: str, password: str) -> tuple[dict, dict]:
         usr = srp.User(username, bytes(), hash_alg=srp.SHA256, ng_type=srp.NG_2048)
@@ -174,7 +186,7 @@ class GSAClient:
     def _twofa_headers(self, dsid: str, idms_token: str) -> dict:
         identity_token = base64.b64encode(f"{dsid}:{idms_token}".encode()).decode()
         h = {
-            "Content-Type": "text/x-xml-plist",
+            "Content-Type": "text/xml",
             "User-Agent": self._user_agent(),
             "Accept": "text/x-xml-plist",
             "Accept-Language": "en-us",

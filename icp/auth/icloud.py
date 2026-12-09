@@ -19,10 +19,16 @@ ACCOUNT_SETTINGS_URL = "https://setup.icloud.com/setup/get_account_settings"
 
 # AOSKit/accountsd identity for the iCloud setup endpoints (distinct from the GSA akd UA).
 ICLOUD_USER_AGENT = "com.apple.iCloudHelper/282 CFNetwork/1408.0.4 Darwin/22.5.0"
+ICLOUD_SERVICE_IDENTITY = "<com.apple.AOSKit/282 (com.apple.accountsd/113)>"
 ICLOUD_CLIENT_INFO = (
     "<MacBookPro18,3> <Mac OS X;13.4.1;22F8> "
     "<com.apple.AOSKit/282 (com.apple.accountsd/113)>"
 )
+
+
+def _client_info(anisette: Anisette) -> str:
+    fn = getattr(anisette, "service_client_info", None)
+    return fn(ICLOUD_SERVICE_IDENTITY) if callable(fn) else ICLOUD_CLIENT_INFO
 
 
 class ICloudError(AppleError):
@@ -48,7 +54,7 @@ def login_mobileme(username: str, pet: str, adsid: str, client_id: str,
     headers = {
         "X-Apple-ADSID": adsid,
         "User-Agent": ICLOUD_USER_AGENT,
-        "X-Mme-Client-Info": ICLOUD_CLIENT_INFO,
+        "X-Mme-Client-Info": _client_info(anisette),
         "Accept": "*/*",
     }
     headers.update(identity_headers(device, anisette))
@@ -56,7 +62,13 @@ def login_mobileme(username: str, pet: str, adsid: str, client_id: str,
 
     resp = requests.post(url, headers=headers, data=body, verify=True, timeout=20)
     logger.debug("loginDelegates -> HTTP %s (%d bytes)", resp.status_code, len(resp.content))
-    data = plist.loads(resp.content)
+    try:
+        data = plist.loads(resp.content)
+    except Exception as e:
+        raise ICloudError(
+            f"loginDelegates returned non-plist reply (HTTP {resp.status_code}, "
+            f"{len(resp.content)} bytes)"
+        ) from e
 
     mm = data.get("delegates", {}).get("com.apple.mobileme", {})
     status = mm.get("status", data.get("status"))
@@ -82,7 +94,7 @@ def fetch_account_settings(record: dict, device: Device, anisette: Anisette,
 
     headers = {
         "Authorization": _basic(str(dsid), token),
-        "X-Mme-Client-Info": ICLOUD_CLIENT_INFO,
+        "X-Mme-Client-Info": _client_info(anisette),
         "User-Agent": ICLOUD_USER_AGENT,
         "Accept": "*/*",
     }
@@ -91,7 +103,13 @@ def fetch_account_settings(record: dict, device: Device, anisette: Anisette,
     resp = requests.post(url, headers=headers, data="", verify=True, timeout=20)
     logger.debug("get_account_settings -> HTTP %s (%d bytes)",
                  resp.status_code, len(resp.content))
-    return resp.status_code, plist.loads(resp.content)
+    try:
+        return resp.status_code, plist.loads(resp.content)
+    except Exception as e:
+        raise ICloudError(
+            f"get_account_settings returned non-plist reply (HTTP {resp.status_code}, "
+            f"{len(resp.content)} bytes)"
+        ) from e
 
 
 def extract_webservices(settings: dict) -> dict:

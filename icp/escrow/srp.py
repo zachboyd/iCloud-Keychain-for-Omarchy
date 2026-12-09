@@ -187,6 +187,8 @@ class EscrowRecovery:
         self.anisette = anisette
         self.timeout = timeout
 
+    ESCROW_SERVICE_IDENTITY = "<com.apple.AuthKit/1 (com.apple.sbd/638.100.48)>"
+
     def _headers(self) -> dict:
         h = {
             "User-Agent": self.ESCROW_USER_AGENT,
@@ -197,7 +199,10 @@ class EscrowRecovery:
             "Content-Type": "application/x-apple-plst",
         }
         h.update(self.anisette.headers())
-        h["X-Mme-Client-Info"] = self.ESCROW_MME_CLIENT_INFO  # overrides anisette's
+        fn = getattr(self.anisette, "service_client_info", None)
+        h["X-Mme-Client-Info"] = (
+            fn(self.ESCROW_SERVICE_IDENTITY) if callable(fn) else self.ESCROW_MME_CLIENT_INFO
+        )
         return h
 
     @staticmethod
