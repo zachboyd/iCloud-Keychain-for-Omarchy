@@ -620,6 +620,7 @@ def cmd_sync(args) -> int:
             client = octagon.OctagonClient(s, device, anisette)
             session.save(s)  # persist the refreshed cloudKitToken + cloudKitUserId from ckAppInit
             n = client.sync_and_decrypt()
+            session.save(s)  # persist kcsharingUserId cached during shared-group sync
         except (OctagonError, CloudKitError) as e:
             ui.err(f"sync failed: {e}")
             return 1
