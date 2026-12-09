@@ -38,14 +38,10 @@ class Anisette:
 
     @property
     def client_info(self) -> str:
-        if self._headers is None:
-            self.headers()
         return self._client_info
 
     @property
     def user_agent(self) -> str:
-        if self._headers is None:
-            self.headers()
         return self._user_agent
 
     def service_client_info(self, service_identity: str) -> str:
@@ -76,12 +72,6 @@ class Anisette:
                 f"Anisette server at {self.url} did not return machine data "
                 "(X-Apple-I-MD / X-Apple-I-MD-M). Is it a real anisette server?"
             )
-        ci = data.get("X-MMe-Client-Info") or data.get("X-Mme-Client-Info")
-        ua = data.get("User-Agent")
-        if isinstance(ci, str) and ci:
-            self._client_info = ci
-        if isinstance(ua, str) and ua:
-            self._user_agent = ua
         self._headers = dict(out)
         self._headers_at = time.monotonic()
         return out

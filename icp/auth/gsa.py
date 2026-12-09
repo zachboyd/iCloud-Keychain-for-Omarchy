@@ -11,6 +11,7 @@ import hmac
 import logging
 from pathlib import Path
 import plistlib as plist
+import time
 
 import requests
 import srp._pysrp as srp
@@ -76,10 +77,15 @@ class GSAClient:
             "User-Agent": self._user_agent(),
             "X-MMe-Client-Info": self._client_info(),
         }
-        resp = requests.post(
-            const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
-            verify=GSA_CA_BUNDLE, timeout=10,
-        )
+        for attempt in range(2):
+            resp = requests.post(
+                const.GSA_ENDPOINT, headers=headers, data=plist.dumps(body),
+                verify=GSA_CA_BUNDLE, timeout=10,
+            )
+            if resp.status_code == 503 and operation == "init" and attempt == 0:
+                time.sleep(3)
+                continue
+            break
         try:
             payload = plist.loads(resp.content)
             response = payload["Response"]

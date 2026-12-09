@@ -6,12 +6,13 @@ from the anisette server, not from here.
 """
 
 # Sent as the GsService2 User-Agent.
-GSA_USER_AGENT = "akd/1.0 CFNetwork/978.0.7 Darwin/18.7.0"
+GSA_USER_AGENT = "akd/1.0 CFNetwork/1408.0.4 Darwin/22.5.0"
 
-# Identifies us as a specific Mac model + OS + AuthKit/Xcode build.
+# Identifies us as a specific Mac model + OS + AuthKit build (>= macOS 13.1 for ADP,
+# and consistent with icloud.py / escrow / cloudkit).
 GSA_CLIENT_INFO = (
-    "<MacBookPro13,2> <Mac OS X;10.15.2;19C57> "
-    "<com.apple.AuthKit/1 (com.apple.dt.Xcode/3594.4.19)>"
+    "<MacBookPro18,3> <Mac OS X;13.4.1;22F8> "
+    "<com.apple.AuthKit/1 (com.apple.akd/1.0)>"
 )
 
 # Default anisette server (SideStore ecosystem). Override with ICP_ANISETTE_URL.
